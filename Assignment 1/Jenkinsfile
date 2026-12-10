@@ -1,26 +1,30 @@
-node('docker-local') {
-    stage('Checkout') {
-        checkout scm
-    }
+stage('Build and push') {
+    dir('Assignment 1') {
+        def tag = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
 
-    stage('Build and push') {
         withCredentials([usernamePassword(
             credentialsId: 'dockerhub-login',
             usernameVariable: 'HUB_USER',
             passwordVariable: 'HUB_TOKEN'
         )]) {
-            sh '''
-                set +x
-                set -eu
-                image="$HUB_USER/flask-inventory:$(git rev-parse HEAD)"
-                auth_dir=$(mktemp -d)
-                trap 'rm -rf "$auth_dir"' EXIT
-                export DOCKER_CONFIG="$auth_dir"
-                printf '%s' "$HUB_TOKEN" | docker login -u "$HUB_USER" --password-stdin
-                docker build -t "$image" .
-                docker push "$image"
-                echo "Published $image"
-            '''
+            withEnv(["IMAGE_TAG=$tag"]) {
+                sh 'podman build -t "docker.io/$HUB_USER/flask-inventory:$IMAGE_TAG" .'
+
+                def authDir = sh(script: 'mktemp -d', returnStdout: true).trim()
+                try {
+                    withEnv(["REGISTRY_AUTH_FILE=$authDir/auth.json"]) {
+                        sh '''
+                            set +x
+                            printf '%s' "$HUB_TOKEN" | podman login docker.io -u "$HUB_USER" --password-stdin
+                            podman push "docker.io/$HUB_USER/flask-inventory:$IMAGE_TAG"
+                        '''
+                    }
+                } finally {
+                    dir(authDir) {
+                        deleteDir()
+                    }
+                }
+            }
         }
     }
 }
