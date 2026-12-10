@@ -8,7 +8,7 @@ stage('Build and push') {
             passwordVariable: 'HUB_TOKEN'
         )]) {
             withEnv(["IMAGE_TAG=$tag"]) {
-                sh 'podman build -t "docker.io/$HUB_USER/flask-inventory:$IMAGE_TAG" .'
+                sh 'podman build -t "docker.io/yuvalklechevsky/flask-inventory:$IMAGE_TAG" .'
 
                 def authDir = sh(script: 'mktemp -d', returnStdout: true).trim()
                 try {
