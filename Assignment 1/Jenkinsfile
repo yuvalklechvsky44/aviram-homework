@@ -1,27 +1,35 @@
-stage('Build and push') {
-    dir('Assignment 1') {
-        def tag = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+node('docker-local') {
+    stage('Checkout') {
+        checkout scm
+    }
 
-        withCredentials([usernamePassword(
-            credentialsId: 'dockerhub-login',
-            usernameVariable: 'HUB_USER',
-            passwordVariable: 'HUB_TOKEN'
-        )]) {
-            withEnv(["IMAGE_TAG=$tag"]) {
-                sh 'podman build -t "docker.io/yuvalklechevsky/flask-inventory:$IMAGE_TAG" .'
+    stage('Build and push') {
+        dir('Assignment 1') {
+            def tag = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
 
-                def authDir = sh(script: 'mktemp -d', returnStdout: true).trim()
-                try {
-                    withEnv(["REGISTRY_AUTH_FILE=$authDir/auth.json"]) {
-                        sh '''
-                            set +x
-                            printf '%s' "$HUB_TOKEN" | podman login docker.io -u "$HUB_USER" --password-stdin
-                            podman push "docker.io/$HUB_USER/flask-inventory:$IMAGE_TAG"
-                        '''
-                    }
-                } finally {
-                    dir(authDir) {
-                        deleteDir()
+            withCredentials([usernamePassword(
+                credentialsId: 'dockerhub-login',
+                usernameVariable: 'HUB_USER',
+                passwordVariable: 'HUB_TOKEN'
+            )]) {
+                withEnv(["IMAGE=docker.io/${env.HUB_USER}/flask-inventory:${tag}"]) {
+                    sh 'podman build -t "$IMAGE" .'
+
+                    def authDir = sh(script: 'mktemp -d', returnStdout: true).trim()
+                    try {
+                        withEnv(["REGISTRY_AUTH_FILE=${authDir}/auth.json"]) {
+                            sh '''
+                                set +x
+                                set -eu
+                                printf '%s' "$HUB_TOKEN" | podman login docker.io -u "$HUB_USER" --password-stdin
+                                podman push "$IMAGE"
+                                echo "Published $IMAGE"
+                            '''
+                        }
+                    } finally {
+                        dir(authDir) {
+                            deleteDir()
+                        }
                     }
                 }
             }
