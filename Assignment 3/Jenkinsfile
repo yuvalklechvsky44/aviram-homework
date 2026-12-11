@@ -94,11 +94,11 @@ node('docker-local') {
         }
     } finally {
         stage('Clean up') {
-            sh '''
-                set -eu
-                podman.exe rm -f --ignore "$NGINX_NAME" "$FLASK_NAME"
-                podman.exe network rm --ignore "$TEST_NETWORK"
-            '''
+          sh '''
+            set -eu
+            podman.exe rm -f --ignore "$NGINX_NAME" "$FLASK_NAME"
+            podman.exe network rm "$TEST_NETWORK"
+        '''
         }
     }
 }
