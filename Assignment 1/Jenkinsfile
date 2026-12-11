@@ -13,7 +13,7 @@ node('docker-local') {
                 passwordVariable: 'HUB_TOKEN'
             )]) {
                 withEnv(["IMAGE=docker.io/${env.HUB_USER}/flask-inventory:${tag}"]) {
-                    sh 'podman build -t "$IMAGE" .'
+                    sh 'podman build --isolation=chroot -t "$IMAGE" .'
 
                     def authDir = sh(script: 'mktemp -d', returnStdout: true).trim()
                     try {
