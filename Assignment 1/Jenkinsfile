@@ -35,7 +35,8 @@ node('docker-local') {
             }
         }
     }
-    stage('Build Nginx proxy') {
+}
+
+stage('Build Nginx proxy') {
         build job: 'build-nginx-proxy', wait: true, propagate: true
-    }
 }
