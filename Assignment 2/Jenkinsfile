@@ -1,0 +1,39 @@
+node('docker-local') {
+    stage('Checkout') {
+        checkout scm
+    }
+
+    stage('Build and push') {
+        dir('Assignment 2') {
+            def tag = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+            def image = "docker.io/yuvalklechevsky/nginx-proxy:${tag}"
+
+            withEnv(["IMAGE=${image}"]) {
+                sh 'podman build --isolation=chroot -t "$IMAGE" .'
+
+                def authDir = sh(script: 'mktemp -d', returnStdout: true).trim()
+                try {
+                    withEnv(["REGISTRY_AUTH_FILE=${authDir}/auth.json"]) {
+                        withCredentials([usernamePassword(
+                            credentialsId: 'dockerhub-login',
+                            usernameVariable: 'HUB_USER',
+                            passwordVariable: 'HUB_TOKEN'
+                        )]) {
+                            sh '''
+                                set +x
+                                set -eu
+                                printf '%s' "$HUB_TOKEN" | podman login docker.io -u "$HUB_USER" --password-stdin
+                                podman push "$IMAGE"
+                                echo "Published $IMAGE"
+                            '''
+                        }
+                    }
+                } finally {
+                    dir(authDir) {
+                        deleteDir()
+                    }
+                }
+            }
+        }
+    }
+}
