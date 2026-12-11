@@ -29,3 +29,19 @@ pipelineJob('build-nginx-proxy') {
         }
     }
 }
+
+pipelineJob('verify-flask-nginx') {
+    definition {
+        cpsScm {
+            scm {
+                git {
+                    remote {
+                        url('https://github.com/yuvalklechvsky44/aviram-homework.git')
+                    }
+                    branches('*/main')
+                }
+            }
+            scriptPath('Assignment 3/Jenkinsfile')
+        }
+    }
+}
