@@ -15,6 +15,15 @@ pipelineJob('build-flask-inventory') {
 }
 
 pipelineJob('build-nginx-proxy') {
+    properties {
+        pipelineTriggers {
+            triggers {
+                upstream {
+                    upstreamProjects('build-flask-inventory')
+                }
+            }
+        }
+    }
     definition {
         cpsScm {
             scm {
@@ -31,6 +40,15 @@ pipelineJob('build-nginx-proxy') {
 }
 
 pipelineJob('verify-flask-nginx') {
+    properties {
+        pipelineTriggers {
+            triggers {
+                upstream {
+                    upstreamProjects('build-nginx-proxy')
+                }
+            }
+        }
+    }
     definition {
         cpsScm {
             scm {
