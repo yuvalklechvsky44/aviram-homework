@@ -1,65 +1,37 @@
-pipelineJob('build-flask-inventory') {
-    definition {
-        cpsScm {
-            scm {
-                git {
-                    remote {
-                        url('https://github.com/yuvalklechvsky44/aviram-homework.git')
-                    }
-                    branches('*/main')
-                }
-            }
-            scriptPath('Assignment 1/Jenkinsfile')
-        }
-    }
-}
+def repository = 'https://github.com/yuvalklechvsky44/aviram-homework.git'
 
-pipelineJob('build-nginx-proxy') {
-    properties {
-        pipelineTriggers {
-            triggers {
-                upstream {
-                    upstreamProjects('build-flask-inventory')
-                }
-            }
-        }
-    }
-    definition {
-        cpsScm {
-            scm {
-                git {
-                    remote {
-                        url('https://github.com/yuvalklechvsky44/aviram-homework.git')
-                    }
-                    branches('*/main')
-                }
-            }
-            scriptPath('Assignment 2/Jenkinsfile')
-        }
-    }
-}
+def pipelines = [
+    [job: 'build-flask-inventory', folder: 'Assignment 1', after: null],
+    [job: 'build-nginx-proxy', folder: 'Assignment 2', after: 'build-flask-inventory'],
+    [job: 'verify-flask-nginx', folder: 'Assignment 3', after: 'build-nginx-proxy']
+]
 
-pipelineJob('verify-flask-nginx') {
-    properties {
-        pipelineTriggers {
-            triggers {
-                upstream {
-                    upstreamProjects('build-nginx-proxy')
+pipelines.each { pipeline ->
+    pipelineJob(pipeline.job) {
+        if (pipeline.after) {
+            properties {
+                pipelineTriggers {
+                    triggers {
+                        upstream {
+                            upstreamProjects(pipeline.after)
+                        }
+                    }
                 }
             }
         }
-    }
-    definition {
-        cpsScm {
-            scm {
-                git {
-                    remote {
-                        url('https://github.com/yuvalklechvsky44/aviram-homework.git')
+
+        definition {
+            cpsScm {
+                scm {
+                    git {
+                        remote {
+                            url(repository)
+                        }
+                        branches('*/main')
                     }
-                    branches('*/main')
                 }
+                scriptPath("${pipeline.folder}/Jenkinsfile")
             }
-            scriptPath('Assignment 3/Jenkinsfile')
         }
     }
 }
