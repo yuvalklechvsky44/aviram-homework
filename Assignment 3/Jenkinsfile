@@ -1,5 +1,6 @@
 node('docker-local') {
-    stage('Get published image tags') {
+
+    stage('Get image tags') {
         copyArtifacts(
             projectName: 'build-flask-inventory',
             selector: lastSuccessful(stable: true),
@@ -31,6 +32,7 @@ node('docker-local') {
     stage('Pull images') {
         sh '''
             set -eu
+
             podman.exe pull "$FLASK_IMAGE"
             podman.exe pull "$NGINX_IMAGE"
         '''
@@ -40,12 +42,14 @@ node('docker-local') {
         stage('Start containers') {
             sh '''
                 set -eu
+
                 socket=$(podman.exe info --format '{{.Host.RemoteSocket.Path}}' | tr -d '\\r')
                 socket=${socket#unix://}
 
                 podman.exe network create "$TEST_NETWORK"
 
-                podman.exe run -d --name "$FLASK_NAME" \
+                podman.exe run -d \
+                    --name "$FLASK_NAME" \
                     --network "$TEST_NETWORK" \
                     --network-alias flask-inventory \
                     --userns=keep-id:uid=1001 \
@@ -54,51 +58,79 @@ node('docker-local') {
                     -e DOCKER_HOST=unix:///var/run/docker.sock \
                     "$FLASK_IMAGE"
 
-                podman.exe run -d --name "$NGINX_NAME" \
+                podman.exe run -d \
+                    --name "$NGINX_NAME" \
                     --network "$TEST_NETWORK" \
                     -p 127.0.0.1::80 \
                     "$NGINX_IMAGE"
             '''
         }
 
-        stage('Test through Nginx') {
+        stage('Verify HTTP request') {
             sh '''
                 set -eu
+
                 address=$(podman.exe port "$NGINX_NAME" 80/tcp | tr -d '\\r')
 
                 case "$address" in
                     127.0.0.1:*) ;;
-                    *) echo "Unexpected Nginx port binding: $address"; false ;;
+                    *) echo "Unexpected port binding: $address"; false ;;
                 esac
 
                 echo "Testing http://$address/containers"
-                status=$(curl.exe --noproxy "*" --silent --show-error \
-                    --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 \
-                    --output inventory-response.json --write-out '%{http_code}' \
+
+                status=$(curl.exe --noproxy "*" \
+                    --silent \
+                    --show-error \
+                    --retry 5 \
+                    --retry-connrefused \
+                    --retry-delay 1 \
+                    --max-time 5 \
+                    --output inventory-response.json \
+                    --write-out '%{http_code}' \
                     "http://$address/containers")
 
                 echo "HTTP status: $status"
-                cat inventory-response.json
+
                 test "$status" = "200"
+
+                cat inventory-response.json
 
                 for name in "$FLASK_NAME" "$NGINX_NAME"; do
                     quoted_name=$(printf '"%s"' "$name")
-                    grep -Fq "$quoted_name" inventory-response.json || {
-                        echo "Missing container in Flask response: $name"
-                        false
-                    }
+                    grep -Fq "$quoted_name" inventory-response.json
                 done
 
-                echo "Verified through Nginx: $FLASK_NAME, $NGINX_NAME"
+                echo "Both containers verified successfully"
             '''
         }
+
+        stage('Verify source IP') {
+            sh '''
+                set -eu
+
+                for attempt in 1 2 3; do
+                    if podman.exe logs "$FLASK_NAME" 2>&1 | grep -E 'path=/containers source_ip=[0-9a-fA-F:.]+'; then
+                        break
+                    fi
+
+                    test "$attempt" -lt 3
+                    sleep 1
+                done
+
+                echo "Source IP header received successfully"
+            '''
+        }
+
     } finally {
         stage('Clean up') {
-          sh '''
-            set -eu
-            podman.exe rm -f --ignore "$NGINX_NAME" "$FLASK_NAME"
-            podman.exe network rm "$TEST_NETWORK"
-        '''
+            sh '''
+                set -eu
+
+                podman.exe rm -f --ignore "$NGINX_NAME" "$FLASK_NAME"
+
+                podman.exe network rm "$TEST_NETWORK"
+            '''
         }
     }
 }

@@ -3,43 +3,61 @@ properties([
 ])
 
 node('docker-local') {
+
     stage('Checkout') {
         checkout scm
     }
 
-    stage('Build and push') {
+    def tag = sh(
+        script: 'git rev-parse HEAD',
+        returnStdout: true
+    ).trim()
+
+    def image = "docker.io/yuvalklechevsky/flask-inventory:${tag}"
+
+    stage('Build image') {
         dir('Assignment 1') {
-            def tag = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+            sh "podman build --isolation=chroot -t '${image}' ."
+        }
+    }
 
-            withCredentials([usernamePassword(
-                credentialsId: 'dockerhub-login',
-                usernameVariable: 'HUB_USER',
-                passwordVariable: 'HUB_TOKEN'
-            )]) {
-                withEnv(["IMAGE=docker.io/${env.HUB_USER}/flask-inventory:${tag}"]) {
-                    sh 'podman build --isolation=chroot -t "$IMAGE" .'
+    stage('Push image') {
+        def authDir = sh(
+            script: 'mktemp -d',
+            returnStdout: true
+        ).trim()
 
-                    def authDir = sh(script: 'mktemp -d', returnStdout: true).trim()
-                    try {
-                        withEnv(["REGISTRY_AUTH_FILE=${authDir}/auth.json"]) {
-                            sh '''
-                                set +x
-                                set -eu
-                                printf '%s' "$HUB_TOKEN" | podman login docker.io -u "$HUB_USER" --password-stdin
-                                podman push "$IMAGE"
-                                echo "Published $IMAGE"
-                            '''
-                        }
-                    } finally {
-                        dir(authDir) {
-                            deleteDir()
-                        }
-                    }
+        try {
+            withEnv([
+                "IMAGE=${image}",
+                "REGISTRY_AUTH_FILE=${authDir}/auth.json"
+            ]) {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-login',
+                    usernameVariable: 'HUB_USER',
+                    passwordVariable: 'HUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+                        set -eu
+
+                        printf '%s' "$HUB_TOKEN" | podman login docker.io -u "$HUB_USER" --password-stdin
+
+                        podman push "$IMAGE"
+
+                        echo "Published $IMAGE"
+                    '''
                 }
             }
-
-            writeFile file: 'image-tag.txt', text: "${tag}\n"
-            archiveArtifacts artifacts: 'image-tag.txt'
+        } finally {
+            dir(authDir) {
+                deleteDir()
+            }
         }
+    }
+
+    stage('Save image tag') {
+        writeFile file: 'image-tag.txt', text: tag
+        archiveArtifacts artifacts: 'image-tag.txt'
     }
 }
